@@ -34,7 +34,7 @@ def _generate_pdf(dataframe,dfAvailableBalance:pd.DataFrame):
     meta_style = ParagraphStyle('MetaStyle', parent=styles['Normal'], fontSize=10, textColor=colors.HexColor("#4A5568"))
     section_style=ParagraphStyle("SectionStyle",parent=styles["Heading2"],fontSize=14,spaceBefore=40,spaceAfter=5,textColor=colors.HexColor("#2d3748"))  
     legend_style=ParagraphStyle("LegendStyle",parent=styles["Normal"],fontSize=7.5,spaceBefore=2,spaceAfter=5,textColor=colors.HexColor("#4A5568"))  
-    foot_not_style=ParagraphStyle("FootNoteStyle",parent=styles["Heading2"],fontSize=9,spaceBefore=2,spaceAfter=5,textColor=colors.HexColor("#de3e16"))  
+    foot_not_style=ParagraphStyle("FootNoteStyle",parent=styles["Heading2"],fontSize=9,spaceBefore=5,spaceAfter=1,textColor=colors.HexColor("#de3e16"))  
    
     now = datetime.now()
     string_date = now.strftime("%Y-%m-%d %H:%M:%S")
@@ -64,7 +64,7 @@ def _generate_pdf(dataframe,dfAvailableBalance:pd.DataFrame):
                    , Paragraph("Data Time",header_style),
                      Paragraph("Daily Consumption (kWh)",header_style),
                       Paragraph('kWh Consumed (Cumulative Current Month)',header_style),
-                       Paragraph("Daily Charge (Gh¢)",header_style)]]
+                       Paragraph("kWh Charge[Daily] (Gh¢)",header_style)]]
     
     # Loop over dataframe to populate layout rows
     for _, row in dataframe.iterrows():
@@ -76,6 +76,7 @@ def _generate_pdf(dataframe,dfAvailableBalance:pd.DataFrame):
            Paragraph(f"{row['kWh Consumed (Cumulative Current Month)']:,.2f}",body_style),
            Paragraph (f"{row['kWh Charge (GHS)']:,.2f}",body_style)
         ])
+
         
 
     # Set clear explicit widths for standard 8.27" x 11.89" A4 size page
@@ -147,6 +148,47 @@ def _generate_pdf(dataframe,dfAvailableBalance:pd.DataFrame):
         xlabel="Consumption Date",ylabel="amount spent (daily)")
 
     story.append(av_reportlab_chart)
+
+    varience_data=[[
+        Paragraph('Row Index',header_style), 
+        Paragraph('Meter Asset No.',header_style), 
+                  Paragraph('Data Time',header_style),
+                  Paragraph("Amount of money spent [Daily] (Gh¢)",header_style)
+                  ,Paragraph("kWh Charge[Daily] (GHS)",header_style),
+                  Paragraph("Variance (Gh¢)",header_style)
+                  ]]
+    varience_df=pd.merge(dataframe,dfAvailableBalance,on=["Meter Asset No.","Data Time"],how="inner")
+    varience_df["kWh Charge[Daily] (GHS)"]=dataframe.loc[:, "kWh Charge (GHS)"]
+    varience_df["Amount of money spent [Daily] (Gh¢)"]=dfAvailableBalance.loc[:, "Amount of money spent [Daily] (Gh¢)"]
+
+    varience_df["Variance (Gh¢)"]=varience_df["Amount of money spent [Daily] (Gh¢)"]-varience_df["kWh Charge[Daily] (GHS)"]
+    for _,row in varience_df.iterrows():    
+        varience_data.append(
+           [Paragraph(str(row.name),body_style), 
+           Paragraph(str(row['Meter Asset No.']),body_style), 
+            Paragraph(row['Data Time'].strftime('%Y-%m-%d'),body_style),
+            Paragraph(f"{row["Amount of money spent [Daily] (Gh¢)"]:,.2f}",body_style),
+            Paragraph(f"{row["kWh Charge[Daily] (GHS)"]:,.2f}",body_style),
+            Paragraph(f"{row["Variance (Gh¢)"]:,.2f}",body_style)
+           ]
+        )
+    tbl_varience_width=[36,86,82,152,86,94]
+    table_varience=Table(varience_data,colWidths=tbl_varience_width,repeatRows=1)
+    table_varience.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (-1,0), colors.HexColor("#1A365D")),
+            ('TEXTCOLOR', (0,0), (-1,0), colors.white),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('BOTTOMPADDING', (0,0), (-1,0), 8),
+            ('TOPPADDING', (0,0), (-1,0), 8),
+            ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor("#F7FAFC")]),
+            ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor("#E2E8F0")),
+            ('FONTNAME', (0,0), (-1,0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0,0), (-1,-1), 9),
+        ]))
+
+    story.append(Paragraph("💰 Variance between actual deduction and computed charge",section_style))
+    story.append(table_varience)
 
 
     story.append(Paragraph("Please, note that this report is for illustrative purposes only.",foot_not_style))
